@@ -210,7 +210,11 @@ function TaoGoi({ projectId, packages, docs, onCreated, onClose }: { projectId: 
     }
     setBusy(true);
     try {
-      const r = await workCreatePackage(body());
+      // Tên mặc định đặt ở máy trạm theo giờ máy: máy chủ đặt theo giờ UTC nên lệch 7 tiếng.
+      const d = new Date();
+      const hai = (v: number) => String(v).padStart(2, "0");
+      const tenMacDinh = `Gói ${hai(d.getDate())}/${hai(d.getMonth() + 1)} ${hai(d.getHours())}:${hai(d.getMinutes())}`;
+      const r = await workCreatePackage({ ...body(), name: name.trim() || tenMacDinh });
       toast.success(`Đã tạo ${n(r.packageIds.length)} gói (${r.sizes.map(n).join(", ")} tài liệu).`, { description: r.toExtract ? `${n(r.toExtract)} tài liệu đang được máy bóc trường.` : undefined });
       onCreated();
     } catch (e) {

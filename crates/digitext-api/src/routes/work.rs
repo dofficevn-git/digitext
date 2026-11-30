@@ -313,7 +313,7 @@ async fn create_package(State(st): State<AppState>, ts: Ts, Json(r): Json<Create
         digitext_db::ocr_jobs::f_19p(&st.pool, *d).await?;
     }
     let base = if r.name.trim().is_empty() {
-        format!("Gói {}", Utc::now().format("%d/%m %H:%M"))
+        format!("Gói {}", Utc::now().with_timezone(&chrono::FixedOffset::east_opt(7 * 3600).expect("GMT+7")).format("%d/%m %H:%M"))
     } else {
         r.name.trim().to_owned()
     };
