@@ -384,7 +384,10 @@ pub async fn render_pdf_pages(
     db: State<'_, Db>,
     args: super::types::Tiq,
 ) -> Result<Vec<String>, AppError> {
-    auth.require_perm(digitext_core::Permission::DossierRead)?;
+    // Cộng tác viên xác nhận trường (chỉ có work.execute) cũng phải xem được trang PDF của mục trong gói được giao.
+    if auth.require_perm(digitext_core::Permission::DossierRead).is_err() {
+        auth.require_perm(digitext_core::Permission::WorkExecute)?;
+    }
     let pdf = f_113(&app, &db, &args.pdf_path)?;
     let (r_8e, r_8d) = (args.from, args.count);
     let r_8f = tauri::async_runtime::spawn_blocking(move || f_214(&pdf, r_8e, r_8d))
