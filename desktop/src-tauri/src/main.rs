@@ -329,6 +329,7 @@ fn main() {
             archive::open_pdf_for_edit,
             archive::render_pdf_pages,
             archive::view_pdf_bytes,
+            archive::view_pdf_page_count,
             archive::rebuild_pdf,
             archive::insert_pages,
             archive::list_ho_so,

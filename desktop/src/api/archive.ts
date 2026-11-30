@@ -164,6 +164,11 @@ export function xemPdfBytes(pdfPath: string): Promise<string> {
   return invoke<string>("view_pdf_bytes", { args: { pdfPath } });
 }
 
+/** Tổng số trang của PDF đang xem. */
+export function demTrangPdf(pdfPath: string): Promise<number> {
+  return invoke<number>("view_pdf_page_count", { args: { pdfPath } });
+}
+
 export interface V40q {
   pdfPath: string;
   pdfSize: number;

@@ -401,6 +401,27 @@ pub async fn view_pdf_bytes(
     use base64::Engine as _;
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
+/// Tổng số trang của PDF đang xem — màn xác nhận hiện ngay ở đầu, khỏi cuộn hết tệp mới biết.
+#[tauri::command]
+pub async fn view_pdf_page_count(
+    app: AppHandle,
+    auth: State<'_, crate::auth::AuthState>,
+    db: State<'_, Db>,
+    args: super::types::Tiq,
+) -> Result<u32, AppError> {
+    if auth.require_perm(digitext_core::Permission::DossierRead).is_err() {
+        auth.require_perm(digitext_core::Permission::WorkExecute)?;
+    }
+    let pdf = f_113(&app, &db, &args.pdf_path)?;
+    let n = tauri::async_runtime::spawn_blocking(move || {
+        Document::load(&pdf)
+            .map(|d| d.get_pages().len() as u32)
+            .map_err(|e| format!("đọc số trang PDF lỗi: {e}"))
+    })
+    .await
+    .map_err(|e| format!("luồng đếm trang lỗi: {e}"))??;
+    Ok(n)
+}
 #[tauri::command]
 pub async fn render_pdf_pages(
     app: AppHandle,

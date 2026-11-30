@@ -8,7 +8,7 @@ import { V460 } from "@/state";
 import { V3z9 } from "@/domain/permissions";
 import { V4en, V4f5, V4ep, type V4eh } from "@/api/docs";
 import V4hr, { type V4hp } from "../dossier/ReviewControls";
-import { V40p } from "@/api/archive";
+import { V40p, demTrangPdf } from "@/api/archive";
 import { V4fh, V4fg, type V4fe } from "@/api/ocr";
 import { V4hz, V4hv, V4hw, V4hu, V4i0, type V4hy } from "./pageChunks";
 import { V4gv, V4gt, type V4gk } from "../dossier/ocrBoxes";
@@ -168,6 +168,21 @@ export default function V4i7({ doc, onBack, workMode = false, footer }: { doc: V
   );
   const napThem = useCallback(() => napToiTrang(pages.length + 1), [napToiTrang, pages.length]);
 
+  // Tổng số trang hiện ngay ở đầu màn: trang nạp dần theo lúc cuộn nên phải hỏi riêng số trang của tệp.
+  const [tongTrangTep, setTongTrangTep] = useState<number | null>(null);
+  useEffect(() => {
+    setTongTrangTep(null);
+    if (!pdfPath) return;
+    let alive = true;
+    demTrangPdf(pdfPath)
+      .then((n) => alive && n > 0 && setTongTrangTep(n))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [pdfPath]);
+  const tongSoTrang = tongTrangTep ?? (!loading && !conTrang && pages.length > 0 ? pages.length : null);
+
   const fields = useMemo(() => V4fy(V4fv(fieldsRaw)).filter((f) => !AN.has(f.fieldKey)), [fieldsRaw]);
   const soCoGiaTri = useMemo(() => V4fz(fields), [fields]);
   const tongTruong = V4fn.length - AN.size;
@@ -246,6 +261,11 @@ export default function V4i7({ doc, onBack, workMode = false, footer }: { doc: V
           </span>
         )}
         <div className="flex-1" />
+        {tongSoTrang !== null && (
+          <Badge tone="gray" className="whitespace-nowrap text-base">
+            {tongSoTrang} trang
+          </Badge>
+        )}
         <Tip text={chonChu ? "Đang bôi đen được chữ trên trang: Ctrl+C để chép, Ctrl+V vào ô trường. Bấm lần nữa để sửa khung." : "Bật để bôi đen chữ trên trang và chép sang ô trường"}>
           <span>
             <Button size="sm" variant={chonChu ? "primary" : "secondary"} loading={chonChu && lopChu.dangNap} disabled={!pdfPath} onClick={() => setChonChu((v) => !v)}>
