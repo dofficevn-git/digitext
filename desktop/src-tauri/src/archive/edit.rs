@@ -377,6 +377,30 @@ pub async fn insert_pages(
     .map_err(|e| format!("luồng chèn trang lỗi: {e}"))??;
     Ok(r_8a)
 }
+/// Trần cỡ tệp đưa nguyên sang giao diện để đọc lớp chữ (base64 qua IPC).
+const VIEW_PDF_BYTES_MAX: u64 = 80 * 1024 * 1024;
+/// Nội dung PDF đang xem (base64) — giao diện dùng pdf.js đọc lớp chữ để người soát bôi đen, sao chép.
+#[tauri::command]
+pub async fn view_pdf_bytes(
+    app: AppHandle,
+    auth: State<'_, crate::auth::AuthState>,
+    db: State<'_, Db>,
+    args: super::types::Tiq,
+) -> Result<String, AppError> {
+    if auth.require_perm(digitext_core::Permission::DossierRead).is_err() {
+        auth.require_perm(digitext_core::Permission::WorkExecute)?;
+    }
+    let pdf = f_113(&app, &db, &args.pdf_path)?;
+    let size = std::fs::metadata(&pdf).map(|m| m.len()).unwrap_or(0);
+    if size > VIEW_PDF_BYTES_MAX {
+        return Err(AppError::validation("Tệp lớn hơn 80 MB nên không nạp lớp chữ để sao chép."));
+    }
+    let bytes = tokio::fs::read(&pdf)
+        .await
+        .map_err(|e| AppError::internal(format!("đọc tệp PDF lỗi: {e}")))?;
+    use base64::Engine as _;
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+}
 #[tauri::command]
 pub async fn render_pdf_pages(
     app: AppHandle,

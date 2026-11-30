@@ -159,6 +159,11 @@ export function V40p(V2c: string, from?: number, V2d?: number): Promise<string[]
   return invoke<string[]>("render_pdf_pages", { args: { pdfPath: V2c, from, count: V2d } });
 }
 
+/** Nội dung PDF đang xem (base64) để đọc lớp chữ bằng pdf.js. */
+export function xemPdfBytes(pdfPath: string): Promise<string> {
+  return invoke<string>("view_pdf_bytes", { args: { pdfPath } });
+}
+
 export interface V40q {
   pdfPath: string;
   pdfSize: number;

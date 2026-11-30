@@ -328,6 +328,7 @@ fn main() {
             archive::open_ho_so_for_edit,
             archive::open_pdf_for_edit,
             archive::render_pdf_pages,
+            archive::view_pdf_bytes,
             archive::rebuild_pdf,
             archive::insert_pages,
             archive::list_ho_so,

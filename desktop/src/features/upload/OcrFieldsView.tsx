@@ -14,11 +14,27 @@ import { V4hz, V4hv, V4hw, V4hu, V4i0, type V4hy } from "./pageChunks";
 import { V4gv, V4gt, type V4gk } from "../dossier/ocrBoxes";
 import V4h3 from "../dossier/OcrBoxLayer";
 import { V4gb, V4fq, V4fo, V4fw, V4g8, V4fz, V4g7, V4fn, V4fv, V4fy, type V4fs } from "./ocrLogic";
-import { Badge, Banner, Button, ErrorBanner, IconButton, Input, Skeleton, Tip, errorText, notifyError, toast } from "@/ui";
+import { Badge, Banner, Button, ErrorBanner, IconButton, Input, Select, Skeleton, Tip, errorText, notifyError, toast } from "@/ui";
+import { LopChuTrang, useLopChu } from "./LopChu";
 
 const khoa = (pageNo: number, key: string) => `${pageNo}|${key}`;
 const CHUA_CO = "Chưa có, nhập tay nếu văn bản có";
 const coGiaTri = (m: Record<string, unknown>) => Object.keys(m).length > 0;
+
+// ---- Trường ở màn xác nhận (30/11/2026): gộp, ẩn và trường chọn giá trị. Khoá lưu ở máy chủ giữ nguyên.
+/** Trường chính ← trường phụ đã gộp vào: giá trị máy đọc ở trường phụ hiện làm gợi ý, bấm để thêm. */
+const GOP: Record<string, { phu: string; nhan: string; nhanPhu: string; noi: (chinh: string, phu: string) => string }> = {
+  nguoiKy: { phu: "butTich", nhan: "Người ký, bút tích", nhanPhu: "Bút tích máy đọc", noi: (c, p) => (c ? `${c}; ${p}` : p) },
+  coQuanBanHanh: { phu: "coQuanChuQuan", nhan: "CQ chủ quản, ban hành", nhanPhu: "CQ chủ quản máy đọc", noi: (c, p) => (c ? `${p} - ${c}` : p) },
+};
+/** Không hiện ở màn xác nhận: hai trường đã gộp và "Trang số". */
+const AN = new Set(["butTich", "coQuanChuQuan", "trangSo"]);
+const LUA_CHON: Record<string, string[]> = {
+  tinhTrangVatLy: ["Tốt", "Bình thường", "Hỏng"],
+  doTinCay: ["Số hóa", "Gốc điện tử", "Hỗn hợp"],
+  cheDoSuDung: ["Công khai", "Sử dụng có điều kiện", "Hạn chế sử dụng"],
+};
+const chua = (lon: string, nho: string) => lon.toLocaleLowerCase("vi").includes(nho.trim().toLocaleLowerCase("vi"));
 
 function TextareaTuGian({ value, onChange, placeholder, id }: { value: string; onChange: (v: string) => void; placeholder?: string; id?: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -152,8 +168,30 @@ export default function V4i7({ doc, onBack, workMode = false, footer }: { doc: V
   );
   const napThem = useCallback(() => napToiTrang(pages.length + 1), [napToiTrang, pages.length]);
 
-  const fields = useMemo(() => V4fy(V4fv(fieldsRaw)), [fieldsRaw]);
+  const fields = useMemo(() => V4fy(V4fv(fieldsRaw)).filter((f) => !AN.has(f.fieldKey)), [fieldsRaw]);
   const soCoGiaTri = useMemo(() => V4fz(fields), [fields]);
+  const tongTruong = V4fn.length - AN.size;
+  /** Giá trị máy đọc của các trường phụ đã gộp (lấy bản có giá trị đầu tiên). */
+  const giaTriPhu = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const f of V4fv(fieldsRaw)) if (AN.has(f.fieldKey) && f.value.trim() && !(f.fieldKey in m)) m[f.fieldKey] = f.value.trim();
+    return m;
+  }, [fieldsRaw]);
+  const [chonChu, setChonChu] = useState(false);
+  const lopChu = useLopChu(pdfPath, chonChu);
+  const daBaoKhongChu = useRef(false);
+  useEffect(() => {
+    daBaoKhongChu.current = false;
+    setChonChu(false);
+  }, [doc.id]);
+  useEffect(() => {
+    if (lopChu.loi) notifyError(lopChu.loi, "nạp lớp chữ");
+  }, [lopChu.loi]);
+  const demChu = useCallback((pageNo: number, soManh: number) => {
+    if (pageNo !== 1 || soManh > 0 || daBaoKhongChu.current) return;
+    daBaoKhongChu.current = true;
+    toast.info("Trang 1 không có lớp chữ để bôi đen.", { description: "Tệp chưa qua bước PDF 2 lớp hoặc trang không có chữ máy đọc được." });
+  }, []);
   const thayDoi = useMemo(() => V4g8(fields, { drafts, bboxDrafts }), [fields, drafts, bboxDrafts]);
   const giaTri = (f: V4fs) => drafts[khoa(f.pageNo, f.fieldKey)] ?? f.value;
   const bbox = (f: V4fs) => bboxDrafts[khoa(f.pageNo, f.fieldKey)] ?? f.bbox;
@@ -208,6 +246,13 @@ export default function V4i7({ doc, onBack, workMode = false, footer }: { doc: V
           </span>
         )}
         <div className="flex-1" />
+        <Tip text={chonChu ? "Đang bôi đen được chữ trên trang: Ctrl+C để chép, Ctrl+V vào ô trường. Bấm lần nữa để sửa khung." : "Bật để bôi đen chữ trên trang và chép sang ô trường"}>
+          <span>
+            <Button size="sm" variant={chonChu ? "primary" : "secondary"} loading={chonChu && lopChu.dangNap} disabled={!pdfPath} onClick={() => setChonChu((v) => !v)}>
+              Chọn chữ
+            </Button>
+          </span>
+        </Tip>
         <IconButton label="Tải lại trường" icon="lamMoi" size="sm" onClick={() => void napFields()} />
       </div>
 
@@ -237,7 +282,7 @@ export default function V4i7({ doc, onBack, workMode = false, footer }: { doc: V
                     .filter((b): b is V4gk => b != null)
                 : [];
               return (
-                <div key={i} className="mb-2.5 border border-border">
+                <div key={i} className="relative mb-2.5 border border-border">
                   <V4h3
                     src={src}
                     boxes={boxes}
@@ -250,6 +295,7 @@ export default function V4i7({ doc, onBack, workMode = false, footer }: { doc: V
                     boxColorFn={(b) => V4fq(b.field ?? b.key)}
                     onNatural={(w, h) => setKichThuoc((m) => (m[soTrang]?.w === w && m[soTrang]?.h === h ? m : { ...m, [soTrang]: { w, h } }))}
                   />
+                  {chonChu && lopChu.doc && <LopChuTrang doc={lopChu.doc} pageNo={soTrang} onDem={demChu} />}
                 </div>
               );
             })
@@ -270,7 +316,7 @@ export default function V4i7({ doc, onBack, workMode = false, footer }: { doc: V
         <div className="grow shrink basis-[45%] max-h-[72vh] overflow-auto">
           {!loading && (
             <p className="mb-2 px-0.5 text-sm text-fg-subtle">
-              Đã có giá trị <b>{soCoGiaTri}</b>/{V4fn.length} trường. Trường trống là máy chưa bóc được, nhập tay rồi bấm {coQuyenDuyet ? "Duyệt" : "Lưu"} ở cuối màn.
+              Đã có giá trị <b>{soCoGiaTri}</b>/{tongTruong} trường. Trường trống là máy chưa bóc được, nhập tay rồi bấm {coQuyenDuyet ? "Duyệt" : "Lưu"} ở cuối màn.
             </p>
           )}
           {loading ? (
@@ -281,6 +327,10 @@ export default function V4i7({ doc, onBack, workMode = false, footer }: { doc: V
               const inputId = `ocr-field-${k.replace(/[^a-zA-Z0-9]/g, "-")}`;
               const khungSua = k in bboxDrafts;
               const dangChon = chonKhoa === k;
+              const gop = GOP[f.fieldKey];
+              const phu = gop ? giaTriPhu[gop.phu] : undefined;
+              const luaChon = LUA_CHON[f.fieldKey];
+              const dat = (v: string) => setDrafts((d) => ({ ...d, [k]: v }));
               return (
                 <div
                   key={k}
@@ -294,7 +344,7 @@ export default function V4i7({ doc, onBack, workMode = false, footer }: { doc: V
                   <div className="mb-1 flex flex-wrap items-center gap-2">
                     <span aria-hidden className="size-2.5 flex-none rounded-sm" style={{ background: V4fq(f.fieldKey) }} />
                     <label htmlFor={inputId} className="font-semibold">
-                      {f.label}
+                      {gop?.nhan ?? f.label}
                     </label>
                     <span className="text-xs text-fg-subtle">trang {f.pageNo}</span>
                     {f.placeholder ? <Badge tone="gray">chưa có</Badge> : f.corrected ? <Badge tone="ok">đã soát</Badge> : <Badge tone="gray">máy bóc</Badge>}
@@ -309,9 +359,28 @@ export default function V4i7({ doc, onBack, workMode = false, footer }: { doc: V
                     {f.verified && <Badge tone="ok">đã xác nhận</Badge>}
                   </div>
                   {f.fieldKey === "trichYeu" ? (
-                    <TextareaTuGian id={inputId} placeholder={f.placeholder ? CHUA_CO : undefined} value={giaTri(f)} onChange={(v) => setDrafts((d) => ({ ...d, [k]: v }))} />
+                    <TextareaTuGian id={inputId} placeholder={f.placeholder ? CHUA_CO : undefined} value={giaTri(f)} onChange={dat} />
+                  ) : luaChon ? (
+                    <Select
+                      id={inputId}
+                      className="w-full"
+                      value={giaTri(f)}
+                      onChange={dat}
+                      placeholder="— Chưa chọn —"
+                      options={[...(giaTri(f) && !luaChon.includes(giaTri(f)) ? [{ value: giaTri(f), label: `${giaTri(f)} (giá trị cũ)` }] : []), ...luaChon.map((v) => ({ value: v, label: v }))]}
+                    />
                   ) : (
-                    <Input id={inputId} placeholder={f.placeholder ? CHUA_CO : undefined} value={giaTri(f)} onChange={(e) => setDrafts((d) => ({ ...d, [k]: e.target.value }))} />
+                    <Input id={inputId} placeholder={f.placeholder ? CHUA_CO : undefined} value={giaTri(f)} onChange={(e) => dat(e.target.value)} />
+                  )}
+                  {gop && phu && !chua(giaTri(f), phu) && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-fg-subtle">
+                      <span className="min-w-0 break-words">
+                        {gop.nhanPhu}: <span className="text-fg">{phu}</span>
+                      </span>
+                      <Button size="sm" onClick={() => dat(gop.noi(giaTri(f).trim(), phu))}>
+                        Thêm vào
+                      </Button>
+                    </div>
                   )}
                 </div>
               );
