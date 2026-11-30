@@ -2,7 +2,7 @@
 // Giao việc xác nhận trường: tạo gói (theo hồ sơ liền mạch / ngẫu nhiên, chia thành nhiều gói), giao cộng tác viên,
 // theo dõi tiến độ, duyệt / từ chối từng mục hoặc cả gói, xuất / in metadata.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "@/api/ipc";
 import { V41t } from "@/live/useLive";
 import { docsReviewSummary, type ReviewSummaryRow } from "@/api/docs";
@@ -84,6 +84,36 @@ function useScope(docs: ReviewSummaryRow[], projectId: string) {
   }, [docs, projectId]);
 }
 
+/** Số tài liệu CHƯA GIAO theo từng phạm vi (phông, hộp, hồ sơ) — hỏi máy chủ bằng lần tạo gói thử, 4 phạm vi một lúc. */
+function useConLai(projectId: string, tienTo: string[]) {
+  const kho = useRef(new Map<string, number>());
+  const [, setLuot] = useState(0);
+  const khoa = tienTo.join("");
+  useEffect(() => {
+    let huy = false;
+    const can = tienTo.filter((p) => !kho.current.has(p));
+    let i = 0;
+    const chay = async () => {
+      while (!huy && i < can.length) {
+        const p = can[i++];
+        try {
+          const r = await workCreatePackage({ projectId, name: "", kind: "xac_nhan", mode: "ngau_nhien", prefixes: [p], size: 1, count: 1, memberIds: [], dueAt: null, note: null, sourcePackageId: null, samplePct: null, dryRun: true });
+          kho.current.set(p, r.available);
+          if (!huy) setLuot((v) => v + 1);
+        } catch {
+          // không đếm được thì vẫn để phạm vi đó trong danh sách
+        }
+      }
+    };
+    for (let k = 0; k < 4; k++) void chay();
+    return () => {
+      huy = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- khoa đại diện cho tienTo
+  }, [projectId, khoa]);
+  return kho.current;
+}
+
 // ---------------- Tạo gói (hộp thoại 3 bước)
 function TaoGoi({ projectId, packages, docs, onCreated, onClose }: { projectId: string; packages: WorkPackage[]; docs: ReviewSummaryRow[]; onCreated: () => void; onClose: () => void }) {
   const scope = useScope(docs, projectId);
@@ -113,6 +143,27 @@ function TaoGoi({ projectId, packages, docs, onCreated, onClose }: { projectId: 
       .then((u) => setUsers(u.filter((x) => x.isActive)))
       .catch(() => {});
   }, [projectId]);
+
+  const dsPhong = scope.phong;
+  const dsHop = useMemo(() => (phong ? scope.hop(phong) : []), [scope, phong]);
+  const dsHoSo = useMemo(() => (phong && hop ? scope.hoso(phong, hop) : []), [scope, phong, hop]);
+  const tienToCanDem = useMemo(
+    () => (kind === "xac_nhan" ? [...dsPhong, ...dsHop.map((h) => `${phong}/${h}`), ...dsHoSo.map((h) => `${phong}/${hop}/${h}`)] : []),
+    [kind, dsPhong, dsHop, dsHoSo, phong, hop],
+  );
+  const conLai = useConLai(projectId, tienToCanDem);
+  /** Bỏ phạm vi đã giao hết; phạm vi chưa đếm xong thì vẫn hiện. */
+  const chuaGiao = (ds: string[], goc: string) =>
+    ds
+      .filter((x) => conLai.get(goc + x) !== 0)
+      .map((x) => {
+        const c = conLai.get(goc + x);
+        return { value: x, label: c === undefined ? x : `${x} (còn ${n(c)})` };
+      });
+  const optPhong = chuaGiao(dsPhong, "");
+  const optHop = chuaGiao(dsHop, `${phong}/`);
+  const optHoSo = chuaGiao(dsHoSo, `${phong}/${hop}/`);
+  const hetPhong = dsPhong.length > 0 && optPhong.length === 0;
 
   const prefixes = useMemo(() => {
     const p = [phong, hop, hoso].filter(Boolean);
@@ -227,14 +278,14 @@ function TaoGoi({ projectId, packages, docs, onCreated, onClose }: { projectId: 
                   <Select value={mode} onChange={(v) => setMode(v as WorkMode)} options={[{ value: "hoso", label: MODE_LABEL.hoso }, { value: "ngau_nhien", label: MODE_LABEL.ngau_nhien }]} />
                 </Field>
                 <div />
-                <Field label="Phông">
-                  <Select value={phong} onChange={(v) => { setPhong(v); setHop(""); setHoso(""); }} placeholder="Cả dự án" options={scope.phong.map((p) => ({ value: p, label: p }))} />
+                <Field label="Phông" hint="Chỉ hiện phông, hộp, hồ sơ còn tài liệu chưa giao.">
+                  <Select value={phong} onChange={(v) => { setPhong(v); setHop(""); setHoso(""); }} placeholder={hetPhong ? "Đã giao hết" : "Cả dự án"} disabled={hetPhong} options={optPhong} />
                 </Field>
                 <Field label="Hộp">
-                  <Select value={hop} disabled={!phong} onChange={(v) => { setHop(v); setHoso(""); }} placeholder="Cả phông" options={(phong ? scope.hop(phong) : []).map((h) => ({ value: h, label: h }))} />
+                  <Select value={hop} disabled={!phong} onChange={(v) => { setHop(v); setHoso(""); }} placeholder="Cả phông" options={optHop} />
                 </Field>
                 <Field label="Hồ sơ">
-                  <Select value={hoso} disabled={!hop} onChange={setHoso} placeholder="Cả hộp" options={(phong && hop ? scope.hoso(phong, hop) : []).map((h) => ({ value: h, label: h }))} />
+                  <Select value={hoso} disabled={!hop} onChange={setHoso} placeholder="Cả hộp" options={optHoSo} />
                 </Field>
               </>
             )}
