@@ -1094,7 +1094,7 @@ dependencies = [
 
 [[package]]
 name = "digitext-desktop"
-version = "0.25.28"
+version = "0.25.29"
 dependencies = [
  "aes-gcm",
  "argon2",
