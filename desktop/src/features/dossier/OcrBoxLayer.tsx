@@ -74,7 +74,12 @@ export default function V4h3({
   useEffect(() => {
     V1b2();
     window.addEventListener("resize", V1b2);
-    return () => window.removeEventListener("resize", V1b2);
+    const V1ro = V1au.current && typeof ResizeObserver !== "undefined" ? new ResizeObserver(V1b2) : null;
+    if (V1ro && V1au.current) V1ro.observe(V1au.current);
+    return () => {
+      window.removeEventListener("resize", V1b2);
+      V1ro?.disconnect();
+    };
   }, [V1b2]);
 
   const scale = V1ae > 0 && V1aw > 0 ? V1aw / V1ae : 1;

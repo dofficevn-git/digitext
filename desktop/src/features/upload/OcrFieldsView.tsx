@@ -34,6 +34,16 @@ const LUA_CHON: Record<string, string[]> = {
   doTinCay: ["Số hóa", "Gốc điện tử", "Hỗn hợp"],
   cheDoSuDung: ["Công khai", "Sử dụng có điều kiện", "Hạn chế sử dụng"],
 };
+/** Trường còn trống thì điền sẵn (2/12/2026): người làm chỉ chọn lại khi văn bản khác mặc định. */
+const MAC_DINH: Record<string, string> = { cheDoSuDung: "Công khai", doTinCay: "Số hóa", tinhTrangVatLy: "Bình thường" };
+/** Số thứ tự văn bản = đoạn số sau dấu chấm cuối của tên tệp: "G06.94.01.2013.10.01.0000006.pdf" → "0000006". */
+function sttTuTenTep(filename: string): string {
+  const ten = filename.replace(/\.[A-Za-z0-9]{1,5}$/, "");
+  const i = ten.lastIndexOf(".");
+  const duoi = i >= 0 ? ten.slice(i + 1).trim() : "";
+  return /^\d+$/.test(duoi) ? duoi : "";
+}
+const MUC_PHONG = [1, 1.5, 2, 2.5, 3];
 const chua = (lon: string, nho: string) => lon.toLocaleLowerCase("vi").includes(nho.trim().toLocaleLowerCase("vi"));
 
 function TextareaTuGian({ value, onChange, placeholder, id }: { value: string; onChange: (v: string) => void; placeholder?: string; id?: string }) {
@@ -96,6 +106,13 @@ export default function V4i7({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<unknown>(null);
+  /** Id tài liệu đã nạp trường xong (nạp lỗi thì để null, không điền sẵn kẻo đè giá trị thật). */
+  const [napXong, setNapXong] = useState<string | null>(null);
+  const daDienSan = useRef<string | null>(null);
+  const [phong, setPhong] = useState(1);
+  const doiPhong = useCallback((buoc: number) => {
+    setPhong((p) => MUC_PHONG[Math.max(0, Math.min(MUC_PHONG.length - 1, MUC_PHONG.indexOf(p) + buoc))] ?? 1);
+  }, []);
 
   const napFields = useCallback(async () => {
     setFieldsRaw(await V4fg(doc.id));
@@ -130,8 +147,11 @@ export default function V4i7({
     setLoiTrang(null);
     setTienDoTai(null);
     dangNap.current = false;
+    setNapXong(null);
     Promise.all([
-      napFields().catch((e) => alive && setErr(e)),
+      napFields()
+        .then(() => alive && setNapXong(doc.id))
+        .catch((e) => alive && setErr(e)),
       V4en(doc.id, doc.sizeBytes)
         .then(async (r) => {
           const { from, count } = V4hu(0);
@@ -201,6 +221,31 @@ export default function V4i7({
 
   const fields = useMemo(() => V4fy(V4fv(fieldsRaw)).filter((f) => !AN.has(f.fieldKey)), [fieldsRaw]);
   const soCoGiaTri = useMemo(() => V4fz(fields), [fields]);
+  // Điền sẵn một lần cho mỗi tài liệu: số thứ tự lấy từ tên tệp, ba trường chọn lấy giá trị thường gặp.
+  // Chỉ điền ô đang trống và để ở dạng "chưa lưu" để người làm còn sửa; Lưu / Xác nhận hoàn thành mới ghi.
+  useEffect(() => {
+    if (napXong !== doc.id || daDienSan.current === doc.id) return;
+    daDienSan.current = doc.id;
+    const san: Record<string, string> = { ...MAC_DINH, thuTu: sttTuTenTep(doc.filename) };
+    const them: Record<string, string> = {};
+    for (const f of fields) {
+      const v = san[f.fieldKey];
+      if (v && !f.value.trim()) them[khoa(f.pageNo, f.fieldKey)] = v;
+    }
+    if (coGiaTri(them)) setDrafts((d) => ({ ...them, ...d }));
+  }, [napXong, doc.id, doc.filename, fields]);
+  // Ctrl + lăn chuột trên ảnh để phóng to / thu nhỏ (phải gắn tay vì onWheel của React không chặn được cuộn).
+  useEffect(() => {
+    const el = cuon.current;
+    if (!el) return;
+    const lan = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      doiPhong(e.deltaY < 0 ? 1 : -1);
+    };
+    el.addEventListener("wheel", lan, { passive: false });
+    return () => el.removeEventListener("wheel", lan);
+  }, [doiPhong]);
   const tongTruong = V4fn.length - AN.size;
   /** Giá trị máy đọc của các trường phụ đã gộp (lấy bản có giá trị đầu tiên). */
   const giaTriPhu = useMemo(() => {
@@ -309,6 +354,15 @@ export default function V4i7({
             {tongSoTrang} trang
           </Badge>
         )}
+        <span className="flex items-center gap-0.5 whitespace-nowrap">
+          <IconButton label="Thu nhỏ ảnh (Ctrl + lăn chuột)" icon="bo" size="sm" disabled={phong <= MUC_PHONG[0]} onClick={() => doiPhong(-1)} />
+          <Tip text="Về cỡ vừa khung">
+            <button type="button" className="min-w-11 rounded px-1 text-sm tabular-nums text-fg-subtle hover:bg-surface-hover" onClick={() => setPhong(1)}>
+              {Math.round(phong * 100)}%
+            </button>
+          </Tip>
+          <IconButton label="Phóng to ảnh (Ctrl + lăn chuột)" icon="them" size="sm" disabled={phong >= MUC_PHONG[MUC_PHONG.length - 1]} onClick={() => doiPhong(1)} />
+        </span>
         <Tip text={chonChu ? "Đang bôi đen được chữ trên trang: Ctrl+C để chép, Ctrl+V vào ô trường. Bấm lần nữa để sửa khung." : "Bật để bôi đen chữ trên trang và chép sang ô trường"}>
           <span>
             <Button size="sm" variant={chonChu ? "primary" : "secondary"} loading={chonChu && lopChu.dangNap} disabled={!pdfPath} onClick={() => setChonChu((v) => !v)}>
@@ -345,7 +399,7 @@ export default function V4i7({
                     .filter((b): b is V4gk => b != null)
                 : [];
               return (
-                <div key={i} className="relative mb-2.5 border border-border">
+                <div key={i} className="relative mb-2.5 border border-border" style={phong === 1 ? undefined : { width: `${phong * 100}%` }}>
                   <V4h3
                     src={src}
                     boxes={boxes}
