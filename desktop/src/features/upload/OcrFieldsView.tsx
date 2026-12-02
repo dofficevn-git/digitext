@@ -74,6 +74,7 @@ export default function V4i7({
   onBack,
   workMode = false,
   footer,
+  dauMan,
   luuRef,
   luuXong = "Kiểm tra đủ rồi thì bấm Xác nhận hoàn thành.",
 }: {
@@ -81,6 +82,8 @@ export default function V4i7({
   onBack: () => void;
   workMode?: boolean;
   footer?: ReactNode;
+  /** Nút đặt ở đầu màn, cạnh tên tệp (Từ chối / Duyệt ở chi tiết gói) để khỏi cuộn xuống cuối. */
+  dauMan?: ReactNode;
   /** Màn ngoài (Việc của tôi, chi tiết gói) gọi để ghi các ô đang gõ dở trước khi xác nhận / duyệt. Trả false = lưu lỗi. */
   luuRef?: MutableRefObject<(() => Promise<boolean>) | null>;
   /** Câu nhắc sau khi bấm Lưu ở chế độ gói việc. */
@@ -349,6 +352,7 @@ export default function V4i7({
           </span>
         )}
         <div className="flex-1" />
+        {dauMan}
         {tongSoTrang !== null && (
           <Badge tone="gray" className="whitespace-nowrap text-base">
             {tongSoTrang} trang

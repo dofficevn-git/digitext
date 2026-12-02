@@ -545,10 +545,14 @@ function ChiTietGoi({ id, onBack, onChanged }: { id: string; onBack: () => void;
               <Button iconRight="sau" disabled={busy || vt < 0 || vt >= items.length - 1} onClick={() => setOpen(items[vt + 1])}>
                 Tiếp
               </Button>
-              <Button variant="dangerOutline" disabled={busy || !duyetDuoc(cur)} onClick={() => void duyetMot(cur, "reject")}>
+            </>
+          }
+          dauMan={
+            <>
+              <Button size="sm" variant="dangerOutline" disabled={busy || !duyetDuoc(cur)} onClick={() => void duyetMot(cur, "reject")}>
                 Từ chối
               </Button>
-              <Button variant="primary" icon="duyet" disabled={busy || !duyetDuoc(cur)} onClick={() => void duyetMot(cur, "approve")}>
+              <Button size="sm" variant="primary" icon="duyet" disabled={busy || !duyetDuoc(cur)} onClick={() => void duyetMot(cur, "approve")}>
                 Duyệt
               </Button>
             </>
