@@ -2,7 +2,7 @@
 // Việc của tôi (cộng tác viên): gói được giao, mục bị trả lại; màn làm việc = ảnh + 16 trường (OcrFieldsView),
 // Trước / Tiếp / Xác nhận (Ctrl+Enter); gói kiểm tra chéo: Đạt / Có lỗi. Mỗi lúc một mục, khoá mềm 10 phút.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isTauri } from "@/api/ipc";
 import { V41t } from "@/live/useLive";
 import { ITEM_STATUS_LABEL, KIND_LABEL, workCheck, workClaimItem, workDone, workGetPackage, workMyPackages, workNavigate, workNextItem, workRejectedItems, workRelease, type WorkItem, type WorkPackage } from "@/api/work";
@@ -86,10 +86,16 @@ function LamViec({ pkg, startItem, onBack }: { pkg: WorkPackage; startItem?: Wor
     }
   };
 
+  const luuRef = useRef<(() => Promise<boolean>) | null>(null);
   const xacNhan = async () => {
     if (!item || busy) return;
     setBusy(true);
     try {
+      // Ghi các ô vừa gõ mà chưa bấm Lưu; lưu lỗi thì dừng, không xác nhận.
+      if (luuRef.current && !(await luuRef.current())) {
+        setBusy(false);
+        return;
+      }
       await workDone(item.id);
       toast.success(`Đã xác nhận ${item.filename}.`);
       await capNhatDem();
@@ -185,6 +191,7 @@ function LamViec({ pkg, startItem, onBack }: { pkg: WorkPackage; startItem?: Wor
           doc={{ id: item.documentId, filename: item.filename, reviewStatus: "pending" }}
           onBack={thoat}
           workMode
+          luuRef={luuRef}
           footer={
             <>
               <Button icon="truoc" onClick={() => void chuyen("prev")} disabled={busy}>

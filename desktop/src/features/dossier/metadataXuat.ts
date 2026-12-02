@@ -20,6 +20,9 @@ export interface MetaRow {
   nguoiLam?: string;
   kiemTra?: string;
   ghiChu?: string;
+  /** Xuất nhiều gói một lần: tên gói và cộng tác viên của gói. */
+  goi?: string;
+  congTacVien?: string;
 }
 
 /** Lấy trường của nhiều tài liệu (mỗi trường lấy giá trị ở trang đầu tiên có, ưu tiên bản đã sửa / mới nhất). */
@@ -94,10 +97,13 @@ const COT_TRUONG = V4fn.filter((k) => !BO_COT.has(k));
 
 /** Excel: một sheet, tiêu đề cột dòng 1, dữ liệu từ dòng 2, dòng trống rồi tổng kết. */
 export async function xuatMetadataExcel(rows: MetaRow[], tenTep: string, sheet = "Metadata"): Promise<void> {
-  const header = [...COT_TRUOC.map((c) => c[0]), ...COT_TRUONG.map((k) => V4fm[k] ?? k), ...COT_SAU.map((c) => c[0])];
+  const coGoi = rows.some((r) => r.goi);
+  const cotGoi: [string, number][] = coGoi ? [["Gói việc", 16], ["Cộng tác viên", 20]] : [];
+  const header = [...cotGoi.map((c) => c[0]), ...COT_TRUOC.map((c) => c[0]), ...COT_TRUONG.map((k) => V4fm[k] ?? k), ...COT_SAU.map((c) => c[0])];
   const aoa: (string | number | null)[][] = [header];
   rows.forEach((r, i) => {
     aoa.push([
+      ...(coGoi ? [r.goi ?? "", r.congTacVien ?? ""] : []),
       i + 1,
       r.filename,
       r.hoSoRef,
@@ -119,7 +125,7 @@ export async function xuatMetadataExcel(rows: MetaRow[], tenTep: string, sheet =
   const s: Sheet = {
     name: sheet,
     aoa,
-    cols: [...COT_TRUOC.map((c) => ({ wch: c[1] })), ...COT_TRUONG.map((k) => ({ wch: RONG_TRUONG[k] ?? 14 })), ...COT_SAU.map((c) => ({ wch: c[1] }))],
+    cols: [...cotGoi.map((c) => ({ wch: c[1] })), ...COT_TRUOC.map((c) => ({ wch: c[1] })), ...COT_TRUONG.map((k) => ({ wch: RONG_TRUONG[k] ?? 14 })), ...COT_SAU.map((c) => ({ wch: c[1] }))],
   };
   await writeXlsx([s], tenTep);
 }

@@ -386,6 +386,7 @@ function ChiTietGoi({ id, onBack, onChanged }: { id: string; onBack: () => void;
   const [suaTv, setSuaTv] = useState<{ users: V4a8[]; sel: Set<string> } | null>(null);
   const [busy, setBusy] = useState(false);
   const [tienDo, setTienDo] = useState<string | null>(null);
+  const luuRef = useRef<(() => Promise<boolean>) | null>(null);
 
   const items = useMemo(() => (pkg?.items ?? []).filter((i) => !loc || i.status === loc), [pkg, loc]);
   const duyetDuoc = (i: WorkItem) => ["done", "redone", "checked_ok", "checked_err"].includes(i.status);
@@ -409,6 +410,36 @@ function ChiTietGoi({ id, onBack, onChanged }: { id: string; onBack: () => void;
       const r = await workReview(pkg.id, { itemIds: ids, decision, note });
       toast.success(`${decision === "approve" ? "Đã duyệt" : "Đã từ chối"} ${n(r.changed)} mục.`, { description: r.skipped ? `Bỏ qua ${n(r.skipped)} mục chưa xác nhận hoặc do chính bạn xác nhận.` : undefined });
       setSel(new Set());
+      reload();
+      onChanged();
+    } catch (e) {
+      notifyError(e, decision === "approve" ? "duyệt" : "từ chối");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Duyệt / từ chối đúng MỤC đang mở (trước đây màn mở tài liệu chỉ đổi trạng thái tài liệu, mục trong gói đứng yên). */
+  const duyetMot = async (it: WorkItem, decision: "approve" | "reject") => {
+    if (!pkg || busy) return;
+    let note: string | undefined;
+    if (decision === "reject") {
+      const r = await prompt({ title: `Từ chối ${it.filename}`, label: "Lý do từ chối", body: "Cộng tác viên sẽ thấy lý do này ở mục Bị trả để làm lại.", type: "textarea", required: true, confirmLabel: "Từ chối", danger: true });
+      if (r === null) return;
+      note = r.trim();
+    }
+    setBusy(true);
+    try {
+      if (luuRef.current && !(await luuRef.current())) return;
+      const r = await workReview(pkg.id, { itemIds: [it.id], decision, note });
+      if (r.changed === 0) {
+        toast.warning("Không đổi được trạng thái mục này.", { description: "Mục chưa được xác nhận, hoặc do chính bạn xác nhận nên phải để người khác duyệt." });
+        return;
+      }
+      toast.success(`${decision === "approve" ? "Đã duyệt" : "Đã từ chối"} ${it.filename}.`);
+      const vt = items.findIndex((i) => i.id === it.id);
+      const sau = vt >= 0 ? items.slice(vt + 1).find(duyetDuoc) : undefined;
+      setOpen(sau ?? null);
       reload();
       onChanged();
     } catch (e) {
@@ -491,14 +522,37 @@ function ChiTietGoi({ id, onBack, onChanged }: { id: string; onBack: () => void;
   };
 
   if (open) {
+    const cur = pkg?.items.find((i) => i.id === open.id) ?? open;
+    const vt = items.findIndex((i) => i.id === cur.id);
     return (
       <div className="mt-2">
         <V4i7
-          doc={{ id: open.documentId, filename: open.filename, reviewStatus: "pending" }}
+          key={cur.id}
+          doc={{ id: cur.documentId, filename: cur.filename, reviewStatus: "pending" }}
           onBack={() => {
             setOpen(null);
             reload();
           }}
+          workMode
+          luuRef={luuRef}
+          luuXong="Xem đủ rồi thì bấm Duyệt hoặc Từ chối."
+          footer={
+            <>
+              <Badge tone={itemTone(cur.status)}>{ITEM_STATUS_LABEL[cur.status]}</Badge>
+              <Button icon="truoc" disabled={busy || vt <= 0} onClick={() => setOpen(items[vt - 1])}>
+                Trước
+              </Button>
+              <Button iconRight="sau" disabled={busy || vt < 0 || vt >= items.length - 1} onClick={() => setOpen(items[vt + 1])}>
+                Tiếp
+              </Button>
+              <Button variant="dangerOutline" disabled={busy || !duyetDuoc(cur)} onClick={() => void duyetMot(cur, "reject")}>
+                Từ chối
+              </Button>
+              <Button variant="primary" icon="duyet" disabled={busy || !duyetDuoc(cur)} onClick={() => void duyetMot(cur, "approve")}>
+                Duyệt
+              </Button>
+            </>
+          }
         />
       </div>
     );
@@ -514,7 +568,7 @@ function ChiTietGoi({ id, onBack, onChanged }: { id: string; onBack: () => void;
   const tiles: { value: ItemStatus | ""; label: string; count: number }[] = [
     { value: "", label: "Tất cả", count: pkg.nTotal },
     { value: "pending", label: "Chờ làm", count: pkg.nPending },
-    { value: "done", label: "Đã xác nhận", count: pkg.nDone },
+    { value: "done", label: "Chờ duyệt", count: pkg.nDone },
     { value: "checked_ok", label: "Kiểm tra đạt", count: pkg.items.filter((i) => i.status === "checked_ok").length },
     { value: "checked_err", label: "Kiểm tra lỗi", count: pkg.items.filter((i) => i.status === "checked_err").length },
     { value: "rejected", label: "Bị trả", count: pkg.nRejected },
@@ -553,7 +607,7 @@ function ChiTietGoi({ id, onBack, onChanged }: { id: string; onBack: () => void;
             </Button>
             <Menu
               items={[
-                { label: "Duyệt tất cả đã xác nhận", icon: "duyet", onSelect: () => void review("approve", true) },
+                { label: "Duyệt tất cả mục chờ duyệt", icon: "duyet", onSelect: () => void review("approve", true) },
                 "-",
                 { label: "Sửa cộng tác viên", icon: "thanhVien", onSelect: () => void moSuaTv() },
                 { label: "Đổi hạn hoàn thành", icon: "nhacHan", onSelect: () => void doiHan() },
@@ -638,13 +692,64 @@ export default function WorkManageView() {
     return (pkgs ?? []).filter((p) => !k || p.name.toLowerCase().includes(k) || p.members.some((m) => m.displayName.toLowerCase().includes(k)));
   }, [pkgs, q]);
 
+  const [xuat, setXuat] = useState<string | null>(null);
+  const xuatTatCa = async () => {
+    if (shown.length === 0 || xuat) return;
+    setXuat("Đang lấy danh sách mục…");
+    try {
+      const ds = [...shown].sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true }));
+      const muc: { p: WorkPackage; i: WorkItem }[] = [];
+      for (let k = 0; k < ds.length; k++) {
+        setXuat(`Đang lấy gói ${k + 1}/${ds.length}…`);
+        const d = await workGetPackage(ds[k].id);
+        for (const i of d.items) if (i.status !== "cancelled") muc.push({ p: ds[k], i });
+      }
+      if (muc.length === 0) {
+        toast.warning("Các gói đang hiện chưa có tài liệu nào.");
+        return;
+      }
+      const truong = await layTruongNhieuTaiLieu(
+        muc.map((m) => m.i.documentId),
+        (d, t) => {
+          if (d % 50 === 0 || d === t) setXuat(`Đang lấy trường ${n(d)}/${n(t)} tài liệu…`);
+        },
+        12,
+      );
+      const rows: MetaRow[] = muc.map(({ p, i }) => {
+        const f = truong.get(i.documentId);
+        return {
+          id: i.documentId,
+          goi: p.name,
+          congTacVien: p.members.map((m) => m.displayName).join(", "),
+          filename: i.filename,
+          hoSoRef: i.hoSoRef ?? "",
+          relPath: i.relPath ?? "",
+          fields: f?.fields ?? {},
+          daXacNhan: f?.daXacNhan ?? false,
+          trangThai: ITEM_STATUS_LABEL[i.status],
+          nguoiLam: i.doneByName ?? "",
+          kiemTra: i.checkedByName ?? "",
+          ghiChu: [i.checkNote, i.reviewNote].filter(Boolean).join(" · "),
+        };
+      });
+      setXuat("Đang ghi tệp Excel…");
+      const duAn = projects.find((x) => x.id === projectId)?.code ?? "moi-du-an";
+      await xuatMetadataExcel(rows, `metadata-${tenTepAnToan(duAn)}-${ds.length}-goi.xlsx`);
+      toast.success(`Đã xuất metadata ${n(rows.length)} tài liệu của ${n(ds.length)} gói.`);
+    } catch (e) {
+      notifyError(e, "xuất metadata");
+    } finally {
+      setXuat(null);
+    }
+  };
+
   const cols: Column<WorkPackage>[] = [
     { key: "name", header: "Gói", sortable: true, cell: (p) => <div><div className="font-medium text-fg-strong">{p.name}</div><div className="text-xs text-fg-subtle">{KIND_LABEL[p.kind]} · {MODE_LABEL[p.mode]}</div></div> },
     { key: "members", header: "Cộng tác viên", className: "whitespace-normal text-sm", cell: (p) => p.members.map((m) => m.displayName).join(", ") || <span className="text-warning-700">Chưa giao</span> },
     { key: "dueAt", header: "Hạn", sortable: true, width: 100, cell: (p) => <span className={quaHan(p) ? "font-medium text-danger-700" : undefined}>{ngay(p.dueAt)}</span> },
     { key: "nTotal", header: "Tổng", align: "right", sortable: true, cell: (p) => n(p.nTotal), width: 70 },
     { key: "nPending", header: "Chờ", align: "right", sortable: true, cell: (p) => n(p.nPending), width: 70 },
-    { key: "nDone", header: "Đã XN", align: "right", sortable: true, sortValue: (p) => p.nDone + p.nChecked, cell: (p) => n(p.nDone + p.nChecked), width: 80 },
+    { key: "nDone", header: "Chờ duyệt", align: "right", sortable: true, sortValue: (p) => p.nDone + p.nChecked, cell: (p) => n(p.nDone + p.nChecked), width: 96 },
     { key: "nRejected", header: "Bị trả", align: "right", sortable: true, cell: (p) => n(p.nRejected), width: 70 },
     { key: "nApproved", header: "Đã duyệt", align: "right", sortable: true, cell: (p) => n(p.nApproved), width: 90 },
     { key: "tienDo", header: "Tiến độ", width: 140, cell: (p) => <TienDo p={p} /> },
@@ -662,6 +767,13 @@ export default function WorkManageView() {
             description="Chia tài liệu đã OCR thành gói cho cộng tác viên."
             actions={
               <>
+                <Tip text="Xuất một tệp Excel gồm tài liệu của mọi gói đang hiện trong danh sách (theo dự án và ô tìm)">
+                  <span>
+                    <Button icon="tepExcel" loading={!!xuat} disabled={shown.length === 0} onClick={() => void xuatTatCa()}>
+                      Xuất metadata
+                    </Button>
+                  </span>
+                </Tip>
                 <IconButton label="Tải lại" icon="lamMoi" variant="secondary" loading={refreshing} onClick={reload} />
                 <Tip text={projectId ? "" : "Chọn dự án trước"}>
                   <span>
@@ -674,6 +786,7 @@ export default function WorkManageView() {
             }
           />
           {error && pkgs && <ErrorBanner error={error} onRetry={reload} className="mb-3" />}
+          {xuat && <p className="mb-2 text-sm text-fg-subtle">{xuat}</p>}
           <Card padding="none">
             <div className="border-b border-border-subtle p-3">
               <Toolbar>

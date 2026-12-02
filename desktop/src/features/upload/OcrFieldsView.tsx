@@ -2,7 +2,7 @@
 // Màn bóc tách trường một tài liệu: trang ảnh bên trái (khung ô kéo được), 16 trường bên phải, thanh Lưu / Duyệt
 // cố định đáy. `workMode`: cộng tác viên làm mục trong gói việc, chỉ Lưu; `footer`: nút thêm (Trước / Tiếp / Xác nhận).
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { V41p } from "@/live/useLive";
 import { V460 } from "@/state";
 import { V3z9 } from "@/domain/permissions";
@@ -59,7 +59,23 @@ export interface V4i6 {
   reviewNote?: string | null;
 }
 
-export default function V4i7({ doc, onBack, workMode = false, footer }: { doc: V4i6; onBack: () => void; workMode?: boolean; footer?: ReactNode }) {
+export default function V4i7({
+  doc,
+  onBack,
+  workMode = false,
+  footer,
+  luuRef,
+  luuXong = "Kiểm tra đủ rồi thì bấm Xác nhận hoàn thành.",
+}: {
+  doc: V4i6;
+  onBack: () => void;
+  workMode?: boolean;
+  footer?: ReactNode;
+  /** Màn ngoài (Việc của tôi, chi tiết gói) gọi để ghi các ô đang gõ dở trước khi xác nhận / duyệt. Trả false = lưu lỗi. */
+  luuRef?: MutableRefObject<(() => Promise<boolean>) | null>;
+  /** Câu nhắc sau khi bấm Lưu ở chế độ gói việc. */
+  luuXong?: string;
+}) {
   const { session } = V460();
   const coQuyenDuyet = !workMode && V3z9(session?.permissions, "document.review");
 
@@ -213,19 +229,46 @@ export default function V4i7({ doc, onBack, workMode = false, footer }: { doc: V
   const chuaLuu = (f: V4fs) => V4g7(f, { drafts, bboxDrafts });
   const doiKhung = (b: V4gk) => setBboxDrafts((m) => ({ ...m, [b.key]: V4gv(b) }));
 
+  const ghiThayDoi = async () => {
+    for (const s of thayDoi) {
+      await V4fh({ documentId: doc.id, pageNo: s.pageNo, fieldKey: s.fieldKey, value: s.value, engineVersionId: s.engineVersionId || undefined, bbox: s.bbox ?? undefined, verified: true });
+    }
+    await napFields();
+    setDrafts({});
+    setBboxDrafts({});
+  };
+  // Xác nhận hoàn thành / Duyệt ở màn ngoài phải ghi các ô đang gõ dở trước, không thì giá trị vừa nhập mất.
+  const luuDangGo = async (): Promise<boolean> => {
+    if (thayDoi.length === 0) return true;
+    setSaving(true);
+    setErr(null);
+    try {
+      await ghiThayDoi();
+      return true;
+    } catch (e) {
+      setErr(e);
+      notifyError(e, "lưu trường");
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+  useEffect(() => {
+    if (!luuRef) return;
+    luuRef.current = luuDangGo;
+    return () => {
+      luuRef.current = null;
+    };
+  });
+
   const luu = async () => {
     setSaving(true);
     setErr(null);
     try {
-      for (const s of thayDoi) {
-        await V4fh({ documentId: doc.id, pageNo: s.pageNo, fieldKey: s.fieldKey, value: s.value, engineVersionId: s.engineVersionId || undefined, bbox: s.bbox ?? undefined, verified: true });
-      }
-      await napFields();
-      setDrafts({});
-      setBboxDrafts({});
+      await ghiThayDoi();
       const chiKhoangTrang = thayDoi.length === 0 && (coGiaTri(drafts) || coGiaTri(bboxDrafts));
       const daLuu = thayDoi.length > 0 ? `Đã lưu ${thayDoi.length} trường.` : chiKhoangTrang ? "Không có thay đổi thực sự, chỉ khác khoảng trắng." : "Không có gì để lưu.";
-      if (workMode) toast.success(daLuu, { description: "Kiểm tra đủ rồi thì bấm Xác nhận hoàn thành." });
+      if (workMode) toast.success(daLuu, { description: luuXong });
       else if (!coQuyenDuyet) toast.success(daLuu, { description: "Bạn không có quyền duyệt nên trạng thái duyệt giữ nguyên." });
       else if (review.reviewStatus === "approved") toast.success(daLuu, { description: "Tài liệu đã ở trạng thái đã duyệt." });
       else {

@@ -101,8 +101,8 @@ export const PKG_STATUS_LABEL: Record<PackageStatus, string> = {
 };
 export const ITEM_STATUS_LABEL: Record<ItemStatus, string> = {
   pending: "Chờ làm",
-  done: "Đã xác nhận",
-  redone: "Đã làm lại",
+  done: "Chờ duyệt",
+  redone: "Làm lại, chờ duyệt",
   checked_ok: "Kiểm tra: đạt",
   checked_err: "Kiểm tra: có lỗi",
   approved: "Đã duyệt",
