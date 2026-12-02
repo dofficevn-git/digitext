@@ -88,9 +88,13 @@ const RONG_TRUONG: Record<string, number> = {
   ghiChu: 24,
 };
 
+/** Không đưa ra tệp xuất / bản in (anh Hiếu, 2/12/2026): CQ chủ quản và Bút tích đã gộp ở màn xác nhận, Tờ số không dùng. */
+const BO_COT = new Set(["coQuanChuQuan", "toSo", "butTich"]);
+const COT_TRUONG = V4fn.filter((k) => !BO_COT.has(k));
+
 /** Excel: một sheet, tiêu đề cột dòng 1, dữ liệu từ dòng 2, dòng trống rồi tổng kết. */
 export async function xuatMetadataExcel(rows: MetaRow[], tenTep: string, sheet = "Metadata"): Promise<void> {
-  const header = [...COT_TRUOC.map((c) => c[0]), ...V4fn.map((k) => V4fm[k] ?? k), ...COT_SAU.map((c) => c[0])];
+  const header = [...COT_TRUOC.map((c) => c[0]), ...COT_TRUONG.map((k) => V4fm[k] ?? k), ...COT_SAU.map((c) => c[0])];
   const aoa: (string | number | null)[][] = [header];
   rows.forEach((r, i) => {
     aoa.push([
@@ -98,7 +102,7 @@ export async function xuatMetadataExcel(rows: MetaRow[], tenTep: string, sheet =
       r.filename,
       r.hoSoRef,
       r.relPath,
-      ...V4fn.map((k) => r.fields[k] ?? ""),
+      ...COT_TRUONG.map((k) => r.fields[k] ?? ""),
       r.daXacNhan ? "Có" : "",
       r.trangThai,
       r.nguoiLam ?? "",
@@ -115,7 +119,7 @@ export async function xuatMetadataExcel(rows: MetaRow[], tenTep: string, sheet =
   const s: Sheet = {
     name: sheet,
     aoa,
-    cols: [...COT_TRUOC.map((c) => ({ wch: c[1] })), ...V4fn.map((k) => ({ wch: RONG_TRUONG[k] ?? 14 })), ...COT_SAU.map((c) => ({ wch: c[1] }))],
+    cols: [...COT_TRUOC.map((c) => ({ wch: c[1] })), ...COT_TRUONG.map((k) => ({ wch: RONG_TRUONG[k] ?? 14 })), ...COT_SAU.map((c) => ({ wch: c[1] }))],
   };
   await writeXlsx([s], tenTep);
 }
@@ -127,7 +131,6 @@ const COT_IN: [string, string][] = [
   ["coQuanBanHanh", "CQ ban hành"],
   ["nguoiKy", "Người ký"],
   ["trichYeu", "Trích yếu"],
-  ["toSo", "Tờ số"],
   ["soTrang", "Số trang"],
 ];
 
