@@ -4,17 +4,15 @@ import type { WorkBook } from "xlsx";
 import { V4bf, V4b7 } from "@/domain/catalogImport";
 import { isTauri } from "@/api/ipc";
 import { V4dz } from "@/api/exportFile";
+import { lamDepXlsx, taiVeXlsx } from "@/lib/xlsxDep";
 import type { V4bm, V4cf } from "@/api/dossier";
 import { V4dg, type V4d8 } from "./logic";
 
 async function V4e1(Vzq: WorkBook, Vzr: string): Promise<void> {
   const Vzs = await import("xlsx");
-  if (isTauri()) {
-    const Vzt = Vzs.write(Vzq, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
-    await V4dz(new Uint8Array(Vzt), Vzr, "xlsx");
-  } else {
-    Vzs.writeFile(Vzq, Vzr);
-  }
+  const Vzt = await lamDepXlsx(new Uint8Array(Vzs.write(Vzq, { type: "array", bookType: "xlsx" }) as ArrayBuffer));
+  if (isTauri()) await V4dz(Vzt, Vzr, "xlsx");
+  else taiVeXlsx(Vzt, Vzr);
 }
 
 export const V4e2 = [

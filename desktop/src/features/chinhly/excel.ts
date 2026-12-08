@@ -4,6 +4,7 @@
 
 import { isTauri } from "@/api/ipc";
 import { V4dz } from "@/api/exportFile";
+import { lamDepXlsx, taiVeXlsx } from "@/lib/xlsxDep";
 import { V4b7 } from "@/domain/catalogImport";
 import { str, type ClRow } from "@/api/chinhly";
 
@@ -25,12 +26,9 @@ export async function writeXlsx(sheets: Sheet[], fileName: string, dir?: string)
     if (s.merges?.length) ws["!merges"] = s.merges.map((r) => X.utils.decode_range(r));
     X.utils.book_append_sheet(wb, ws, (s.name || "Sheet").slice(0, 31));
   }
-  if (isTauri()) {
-    const buf = X.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
-    await V4dz(new Uint8Array(buf), fileName, "xlsx", dir);
-  } else {
-    X.writeFile(wb, fileName);
-  }
+  const buf = await lamDepXlsx(new Uint8Array(X.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer));
+  if (isTauri()) await V4dz(buf, fileName, "xlsx", dir);
+  else taiVeXlsx(buf, fileName);
 }
 
 export async function readFirstSheet(file: File): Promise<string[][]> {
