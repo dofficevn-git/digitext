@@ -2,7 +2,7 @@
 // Màn bóc tách trường một tài liệu: trang ảnh bên trái (khung ô kéo được), 16 trường bên phải, thanh Lưu / Duyệt
 // cố định đáy. `workMode`: cộng tác viên làm mục trong gói việc, chỉ Lưu; `footer`: nút thêm (Trước / Tiếp / Xác nhận).
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { V41p } from "@/live/useLive";
 import { V460 } from "@/state";
 import { V3z9 } from "@/domain/permissions";
@@ -43,7 +43,7 @@ function sttTuTenTep(filename: string): string {
   const duoi = i >= 0 ? ten.slice(i + 1).trim() : "";
   return /^\d+$/.test(duoi) ? duoi : "";
 }
-const MUC_PHONG = [1, 1.5, 2, 2.5, 3];
+const MUC_PHONG = [1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const chua = (lon: string, nho: string) => lon.toLocaleLowerCase("vi").includes(nho.trim().toLocaleLowerCase("vi"));
 
 function TextareaTuGian({ value, onChange, placeholder, id }: { value: string; onChange: (v: string) => void; placeholder?: string; id?: string }) {
@@ -237,18 +237,38 @@ export default function V4i7({
     }
     if (coGiaTri(them)) setDrafts((d) => ({ ...them, ...d }));
   }, [napXong, doc.id, doc.filename, fields]);
-  // Ctrl + lăn chuột trên ảnh để phóng to / thu nhỏ (phải gắn tay vì onWheel của React không chặn được cuộn).
+  // Để chuột trên ảnh rồi lăn là phóng to / thu nhỏ, không cần giữ Ctrl (8/12/2026). Đang ở 100% mà lăn xuống thì
+  // cuộn trang như thường; giữ Shift khi lăn cũng là cuộn. Gắn tay vì onWheel của React không chặn được cuộn.
+  const phongRef = useRef(1);
+  phongRef.current = phong;
+  /** Điểm dưới con trỏ lúc lăn (tỷ lệ trong vùng cuộn) để sau khi đổi cỡ vẫn nằm dưới con trỏ. */
+  const neo = useRef<{ fx: number; fy: number; mx: number; my: number } | null>(null);
   useEffect(() => {
     const el = cuon.current;
     if (!el) return;
     const lan = (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
+      if (e.shiftKey || e.deltaY === 0) return;
+      const to = e.deltaY < 0;
+      const p = phongRef.current;
+      if (to ? p >= MUC_PHONG[MUC_PHONG.length - 1] : p <= MUC_PHONG[0]) return;
       e.preventDefault();
-      doiPhong(e.deltaY < 0 ? 1 : -1);
+      const r = el.getBoundingClientRect();
+      const mx = e.clientX - r.left;
+      const my = e.clientY - r.top;
+      neo.current = { fx: (el.scrollLeft + mx) / Math.max(1, el.scrollWidth), fy: (el.scrollTop + my) / Math.max(1, el.scrollHeight), mx, my };
+      doiPhong(to ? 1 : -1);
     };
     el.addEventListener("wheel", lan, { passive: false });
     return () => el.removeEventListener("wheel", lan);
   }, [doiPhong]);
+  useLayoutEffect(() => {
+    const el = cuon.current;
+    const n = neo.current;
+    neo.current = null;
+    if (!el || !n) return;
+    el.scrollLeft = n.fx * el.scrollWidth - n.mx;
+    el.scrollTop = n.fy * el.scrollHeight - n.my;
+  }, [phong]);
   const tongTruong = V4fn.length - AN.size;
   /** Giá trị máy đọc của các trường phụ đã gộp (lấy bản có giá trị đầu tiên). */
   const giaTriPhu = useMemo(() => {
@@ -256,18 +276,22 @@ export default function V4i7({
     for (const f of V4fv(fieldsRaw)) if (AN.has(f.fieldKey) && f.value.trim() && !(f.fieldKey in m)) m[f.fieldKey] = f.value.trim();
     return m;
   }, [fieldsRaw]);
-  const [chonChu, setChonChu] = useState(false);
+  // Bôi đen chữ bật sẵn (8/12/2026): mở tài liệu là kéo chuột chọn chữ được ngay. Tắt đi khi cần kéo sửa khung trường.
+  const [chonChu, setChonChu] = useState(true);
   const lopChu = useLopChu(pdfPath, chonChu);
   const daBaoKhongChu = useRef(false);
+  /** Chỉ báo "không có lớp chữ" khi người dùng tự bấm bật; bật sẵn thì im lặng. */
+  const tuBamChonChu = useRef(false);
   useEffect(() => {
     daBaoKhongChu.current = false;
-    setChonChu(false);
+    tuBamChonChu.current = false;
+    setChonChu(true);
   }, [doc.id]);
   useEffect(() => {
-    if (lopChu.loi) notifyError(lopChu.loi, "nạp lớp chữ");
+    if (lopChu.loi && tuBamChonChu.current) notifyError(lopChu.loi, "nạp lớp chữ");
   }, [lopChu.loi]);
   const demChu = useCallback((pageNo: number, soManh: number) => {
-    if (pageNo !== 1 || soManh > 0 || daBaoKhongChu.current) return;
+    if (pageNo !== 1 || soManh > 0 || daBaoKhongChu.current || !tuBamChonChu.current) return;
     daBaoKhongChu.current = true;
     toast.info("Trang 1 không có lớp chữ để bôi đen.", { description: "Tệp chưa qua bước PDF 2 lớp hoặc trang không có chữ máy đọc được." });
   }, []);
@@ -359,17 +383,17 @@ export default function V4i7({
           </Badge>
         )}
         <span className="flex items-center gap-0.5 whitespace-nowrap">
-          <IconButton label="Thu nhỏ ảnh (Ctrl + lăn chuột)" icon="bo" size="sm" disabled={phong <= MUC_PHONG[0]} onClick={() => doiPhong(-1)} />
+          <IconButton label="Thu nhỏ ảnh (hoặc lăn chuột trên ảnh)" icon="bo" size="sm" disabled={phong <= MUC_PHONG[0]} onClick={() => doiPhong(-1)} />
           <Tip text="Về cỡ vừa khung">
             <button type="button" className="min-w-11 rounded px-1 text-sm tabular-nums text-fg-subtle hover:bg-surface-hover" onClick={() => setPhong(1)}>
               {Math.round(phong * 100)}%
             </button>
           </Tip>
-          <IconButton label="Phóng to ảnh (Ctrl + lăn chuột)" icon="them" size="sm" disabled={phong >= MUC_PHONG[MUC_PHONG.length - 1]} onClick={() => doiPhong(1)} />
+          <IconButton label="Phóng to ảnh (hoặc lăn chuột trên ảnh)" icon="them" size="sm" disabled={phong >= MUC_PHONG[MUC_PHONG.length - 1]} onClick={() => doiPhong(1)} />
         </span>
-        <Tip text={chonChu ? "Đang bôi đen được chữ trên trang: Ctrl+C để chép, Ctrl+V vào ô trường. Bấm lần nữa để sửa khung." : "Bật để bôi đen chữ trên trang và chép sang ô trường"}>
+        <Tip text={chonChu ? "Kéo chuột trên trang để bôi đen chữ: Ctrl+C để chép, Ctrl+V vào ô trường. Bấm để tắt khi cần kéo sửa khung trường." : "Đang sửa khung trường. Bấm để bôi đen được chữ trên trang."}>
           <span>
-            <Button size="sm" variant={chonChu ? "primary" : "secondary"} loading={chonChu && lopChu.dangNap} disabled={!pdfPath} onClick={() => setChonChu((v) => !v)}>
+            <Button size="sm" variant={chonChu ? "primary" : "secondary"} loading={chonChu && lopChu.dangNap} disabled={!pdfPath} onClick={() => { tuBamChonChu.current = true; setChonChu((v) => !v); }}>
               Chọn chữ
             </Button>
           </span>
