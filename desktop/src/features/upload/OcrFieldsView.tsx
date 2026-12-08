@@ -237,8 +237,9 @@ export default function V4i7({
     }
     if (coGiaTri(them)) setDrafts((d) => ({ ...them, ...d }));
   }, [napXong, doc.id, doc.filename, fields]);
-  // Để chuột trên ảnh rồi lăn là phóng to / thu nhỏ, không cần giữ Ctrl (8/12/2026). Đang ở 100% mà lăn xuống thì
-  // cuộn trang như thường; giữ Shift khi lăn cũng là cuộn. Gắn tay vì onWheel của React không chặn được cuộn.
+  // Phóng to ảnh (8/12/2026): lăn chuột thường là cuộn lên xuống trang; BẤM ĐÚP vào chỗ cần xem thì phóng 200% tại
+  // đó, bấm đúp lần nữa về 100%; Ctrl + lăn chuột đổi từng mức. Bấm đúp vào chữ (khi Chọn chữ đang bật) vẫn là bôi đen từ.
+  // Gắn tay vì onWheel của React không chặn được cuộn.
   const phongRef = useRef(1);
   phongRef.current = phong;
   /** Điểm dưới con trỏ lúc lăn (tỷ lệ trong vùng cuộn) để sau khi đổi cỡ vẫn nằm dưới con trỏ. */
@@ -246,20 +247,36 @@ export default function V4i7({
   useEffect(() => {
     const el = cuon.current;
     if (!el) return;
-    const lan = (e: WheelEvent) => {
-      if (e.shiftKey || e.deltaY === 0) return;
-      const to = e.deltaY < 0;
-      const p = phongRef.current;
-      if (to ? p >= MUC_PHONG[MUC_PHONG.length - 1] : p <= MUC_PHONG[0]) return;
-      e.preventDefault();
+    const datNeo = (e: MouseEvent) => {
       const r = el.getBoundingClientRect();
       const mx = e.clientX - r.left;
       const my = e.clientY - r.top;
       neo.current = { fx: (el.scrollLeft + mx) / Math.max(1, el.scrollWidth), fy: (el.scrollTop + my) / Math.max(1, el.scrollHeight), mx, my };
+    };
+    const lan = (e: WheelEvent) => {
+      if (!e.ctrlKey || e.deltaY === 0) return;
+      e.preventDefault();
+      const to = e.deltaY < 0;
+      const p = phongRef.current;
+      if (to ? p >= MUC_PHONG[MUC_PHONG.length - 1] : p <= MUC_PHONG[0]) return;
+      datNeo(e);
       doiPhong(to ? 1 : -1);
     };
+    const bamDup = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (!t || !t.closest("[data-trang]")) return; // ngoài trang (dòng "Xem thêm trang"…)
+      if (t.tagName === "SPAN" && (t.textContent ?? "").trim()) return; // bấm đúp vào chữ = bôi đen từ đó
+      e.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      datNeo(e);
+      setPhong(phongRef.current > 1 ? 1 : 2);
+    };
     el.addEventListener("wheel", lan, { passive: false });
-    return () => el.removeEventListener("wheel", lan);
+    el.addEventListener("dblclick", bamDup);
+    return () => {
+      el.removeEventListener("wheel", lan);
+      el.removeEventListener("dblclick", bamDup);
+    };
   }, [doiPhong]);
   useLayoutEffect(() => {
     const el = cuon.current;
@@ -383,13 +400,13 @@ export default function V4i7({
           </Badge>
         )}
         <span className="flex items-center gap-0.5 whitespace-nowrap">
-          <IconButton label="Thu nhỏ ảnh (hoặc lăn chuột trên ảnh)" icon="bo" size="sm" disabled={phong <= MUC_PHONG[0]} onClick={() => doiPhong(-1)} />
+          <IconButton label="Thu nhỏ ảnh (Ctrl + lăn chuột)" icon="bo" size="sm" disabled={phong <= MUC_PHONG[0]} onClick={() => doiPhong(-1)} />
           <Tip text="Về cỡ vừa khung">
             <button type="button" className="min-w-11 rounded px-1 text-sm tabular-nums text-fg-subtle hover:bg-surface-hover" onClick={() => setPhong(1)}>
               {Math.round(phong * 100)}%
             </button>
           </Tip>
-          <IconButton label="Phóng to ảnh (hoặc lăn chuột trên ảnh)" icon="them" size="sm" disabled={phong >= MUC_PHONG[MUC_PHONG.length - 1]} onClick={() => doiPhong(1)} />
+          <IconButton label="Phóng to ảnh (bấm đúp vào trang, hoặc Ctrl + lăn chuột)" icon="them" size="sm" disabled={phong >= MUC_PHONG[MUC_PHONG.length - 1]} onClick={() => doiPhong(1)} />
         </span>
         <Tip text={chonChu ? "Kéo chuột trên trang để bôi đen chữ: Ctrl+C để chép, Ctrl+V vào ô trường. Bấm để tắt khi cần kéo sửa khung trường." : "Đang sửa khung trường. Bấm để bôi đen được chữ trên trang."}>
           <span>
@@ -427,7 +444,7 @@ export default function V4i7({
                     .filter((b): b is V4gk => b != null)
                 : [];
               return (
-                <div key={i} className="relative mb-2.5 border border-border" style={phong === 1 ? undefined : { width: `${phong * 100}%` }}>
+                <div key={i} data-trang={soTrang} className="relative mb-2.5 border border-border" style={phong === 1 ? undefined : { width: `${phong * 100}%` }}>
                   <V4h3
                     src={src}
                     boxes={boxes}
