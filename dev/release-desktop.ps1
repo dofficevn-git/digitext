@@ -1,5 +1,12 @@
 ﻿# Phát hành app desktop DigiText — một lệnh:
-#   powershell -ExecutionPolicy Bypass -File dev\release-desktop.ps1 -Version 0.16.0 -Notes "Sửa lỗi X, thêm Y"
+#   powershell -ExecutionPolicy Bypass -File dev\release-desktop.ps1 -Loai tinh-nang -Notes "Thêm Y"
+#   powershell -ExecutionPolicy Bypass -File dev\release-desktop.ps1 -Loai sua-loi -Notes "Sửa lỗi X"
+#
+# QUY TẮC SỐ PHIÊN BẢN (chốt 8/12/2026, Semantic Versioning MAJOR.MINOR.PATCH) — script tự tính và chặn số sai:
+#   -Loai sua-loi   chỉ sửa lỗi, tinh chỉnh, không thêm gì người dùng thấy là mới  → tăng PATCH (0.26.0 → 0.26.1)
+#   -Loai tinh-nang có tính năng / màn / nút / cách dùng mới                        → tăng MINOR, PATCH về 0 (0.26.1 → 0.27.0)
+#   -Loai lon       bản chính thức ổn định hoặc thay đổi không tương thích bản cũ   → tăng MAJOR (0.27.0 → 1.0.0); chỉ khi anh Hiếu bảo
+# Bản vừa sửa lỗi vừa có tính năng mới thì tính là tinh-nang. Không cần truyền -Version; có truyền thì phải khớp số tính ra.
 #
 # Làm gì: tăng version ở 3 file → build NSIS đã KÝ (khoá ~/.tauri/digitext.key) →
 # chép bộ cài + .sig vào thư mục phát hành (DIGITEXT_UPDATES_DIR của API, mặc định
@@ -16,7 +23,8 @@
 # phat-hanh-luutru-<ver>.zip (bộ cài + .sig + latest.json) để chép vào thư mục updates của từng máy chủ cơ quan;
 # không scp sang OCR PC. URL trong latest.json là tạm — API của máy chủ cơ quan viết lại theo địa chỉ của nó.
 param(
-  [Parameter(Mandatory = $true)][string]$Version,
+  [string]$Version = "",
+  [ValidateSet("", "sua-loi", "tinh-nang", "lon")][string]$Loai = "",
   [string]$Notes = "",
   [string]$UpdatesDir = "D:\DigiText\updates",
   [string]$BaseUrl = "https://api.digitext.vn/updates",
@@ -30,9 +38,20 @@ param(
   [ValidateSet("", "luutru")][string]$Edition = ""
 )
 $ErrorActionPreference = "Stop"
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version phải dạng x.y.z (vd 0.16.0)" }
 $repo = Split-Path -Parent $PSScriptRoot
 $desktop = Join-Path $repo "desktop"
+if (-not $SkipBump) {
+  # Số phiên bản phải đúng quy tắc ở đầu tệp: tính từ số đang có và loại thay đổi, không cho đặt tuỳ ý.
+  if (-not $Loai) { throw "Thiếu -Loai (sua-loi | tinh-nang | lon): bản chỉ sửa lỗi tăng PATCH, bản có tính năng mới tăng MINOR. Xem quy tắc ở đầu tệp." }
+  $cu = [regex]::Match([IO.File]::ReadAllText("$desktop\src-tauri\tauri.conf.json"), '"version":\s*"(\d+)\.(\d+)\.(\d+)"')
+  if (-not $cu.Success) { throw "Không đọc được version hiện tại trong tauri.conf.json" }
+  $a = [int]$cu.Groups[1].Value; $b = [int]$cu.Groups[2].Value; $c = [int]$cu.Groups[3].Value
+  $dung = switch ($Loai) { "sua-loi" { "$a.$b.$($c + 1)" } "tinh-nang" { "$a.$($b + 1).0" } "lon" { "$($a + 1).0.0" } }
+  if ($Version -and $Version -ne $dung) { throw "Version $Version sai quy tắc: đang là $a.$b.$c, loại '$Loai' thì bản mới phải là $dung." }
+  $Version = $dung
+  Write-Host "-> $a.$b.$c + $Loai = $Version" -ForegroundColor Cyan
+}
+if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version phải dạng x.y.z (vd 0.16.0); với -SkipBump phải truyền -Version" }
 $key = Join-Path $env:USERPROFILE ".tauri\digitext.key"
 if (-not (Test-Path $key)) { throw "Thiếu khoá ký $key — chạy: cd desktop; npx tauri signer generate -w `"$key`" -p <mật khẩu>; lưu mật khẩu vào $key.pw" }
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
