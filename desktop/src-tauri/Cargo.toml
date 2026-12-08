@@ -1,6 +1,6 @@
 [package]
 name = "digitext-desktop"
-version = "0.25.36"
+version = "0.26.0"
 edition = "2021"
 publish = false
 
