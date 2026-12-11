@@ -9,7 +9,7 @@ import { V460 } from "@/state";
 import { useProject } from "@/state/project";
 import { isTauri } from "@/api/ipc";
 import { V3z9 } from "@/domain/permissions";
-import { V4et, V4f3, V4er, V4ek, type V4f2, type V4f0, type V4f1 } from "@/api/docs";
+import { V4et, V4ex, V4f3, V4er, V4ek, type V4f2, type V4f0, type V4f1 } from "@/api/docs";
 import { inMetadata, layTruongNhieuTaiLieu, tenTepAnToan, xuatMetadataExcel, type MetaRow } from "./metadataXuat";
 import { V4ak, type V4a9 } from "@/api/users";
 import V4i7, { type V4i6 } from "../upload/OcrFieldsView";
@@ -135,6 +135,32 @@ export default function OcrPane() {
     }
   };
 
+  // Một lần bấm cho cả chuỗi (11/12/2026): xếp OCR rồi xếp luôn bóc 16 trường cho dự án đang chọn. Máy chủ tự ghép
+  // PDF 2 lớp khi tài liệu OCR xong; việc bóc trường có độ ưu tiên sau OCR nên tự chạy khi hàng OCR đã vãn.
+  // Bắt buộc có dự án: không chọn dự án thì lệnh bóc trường sẽ quét mọi dự án trên máy chủ.
+  const chayTronGoi = async () => {
+    if (!duAnHieuLuc) {
+      toast.warning("Chọn một dự án ở thanh trên trước.", { description: "Chạy trọn gói chỉ làm cho một dự án, không chạy cho toàn hệ thống." });
+      return;
+    }
+    setDangXepHang(true);
+    try {
+      const o = await V4et(duAnHieuLuc);
+      const b = await V4ex(duAnHieuLuc);
+      const boQua = o.skippedNoPageCount > 0 ? ` Bỏ qua ${fmtN(o.skippedNoPageCount)} tài liệu chưa rõ số trang.` : "";
+      if (o.documents === 0 && b.documents === 0) toast.info(`Không có tài liệu nào cần OCR hay bóc trường.${boQua}`);
+      else
+        toast.success(`Đã xếp OCR ${fmtN(o.documents)} tài liệu (${fmtN(o.pages)} trang) và bóc 16 trường ${fmtN(b.documents)} tài liệu.${boQua}`, {
+          description: "Máy chủ tự chạy lần lượt: OCR, ghép PDF 2 lớp, rồi bóc trường. Không cần bấm thêm.",
+        });
+      void napBaoCao();
+    } catch (e) {
+      notifyError(e, "xếp hàng OCR và bóc trường");
+    } finally {
+      setDangXepHang(false);
+    }
+  };
+
   const xuatMeta = async (kieu: "excel" | "in") => {
     setXuatBan(true);
     const id = toast.info("Đang lấy trường đã bóc tách…");
@@ -240,6 +266,7 @@ export default function OcrPane() {
             </Button>
             <Menu
               items={[
+                { label: "OCR + PDF 2 lớp + 16 trường", icon: "chay", onSelect: () => void chayTronGoi(), disabled: dangXepHang },
                 { label: "OCR toàn bộ tài liệu mới", icon: "chay", onSelect: () => void ocrToanBo(), disabled: dangXepHang },
                 "-",
                 { label: "Xuất metadata Excel", icon: "tepExcel", onSelect: () => void xuatMeta("excel"), disabled: xuatBan },
