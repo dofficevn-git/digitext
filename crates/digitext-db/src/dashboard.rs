@@ -278,7 +278,7 @@ pub struct PipelineCounts {
 
 pub async fn pipeline_counts(pool: &PgPool, project: Uuid) -> sqlx::Result<PipelineCounts> {
     sqlx::query_as::<_, PipelineCounts>(
-        "WITH d AS (SELECT status, review_status, page_count, pdfa_key, id FROM documents WHERE project_id = $1 AND status <> 'disposed') \
+        "WITH d AS (SELECT status, review_status, COALESCE(a4_pages, page_count) AS page_count, pdfa_key, id FROM documents WHERE project_id = $1 AND status <> 'disposed') \
          SELECT \
            (SELECT count(*) FROM cl_ho_so WHERE project_id = $1 AND deleted_at IS NULL)::bigint AS cl_ho_so, \
            (SELECT count(*) FROM cl_van_ban WHERE project_id = $1 AND deleted_at IS NULL)::bigint AS cl_van_ban, \

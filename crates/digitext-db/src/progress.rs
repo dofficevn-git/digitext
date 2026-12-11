@@ -72,7 +72,7 @@ pub async fn project_progress(
                 c.contract_boxes, c.contract_dossiers, c.contract_sheets, \
                 c.contract_meters::float8 AS contract_meters, c.manager_name, c.note, \
                 count(d.id) AS files, \
-                COALESCE(sum(d.page_count), 0)::bigint AS pages, \
+                COALESCE(sum(COALESCE(d.a4_pages, d.page_count)), 0)::bigint AS pages, \
                 count(d.id) FILTER (WHERE d.pdfa_key IS NOT NULL) AS pdfa_files, \
                 count(d.id) FILTER (WHERE d.status IN ('signed', 'archived')) AS signed_files, \
                 count(d.id) FILTER (WHERE d.status NOT IN ('uploaded', 'ocr_pending')) AS ocr_files, \
@@ -166,7 +166,7 @@ pub async fn staff_report(
              WHERE status <> 'disposed' AND ($1::uuid[] IS NULL OR project_id = ANY($1)) \
          ), work AS ( \
              SELECT uploaded_by AS user_id, 'scan' AS task, \
-                    COALESCE(sum(page_count), 0)::bigint AS done, count(*) AS files, 0::bigint AS fields, \
+                    COALESCE(sum(COALESCE(a4_pages, page_count)), 0)::bigint AS done, count(*) AS files, 0::bigint AS fields, \
                     count(DISTINCT (uploaded_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date) AS days, \
                     count(*) FILTER (WHERE review_status = 'rejected') AS errors \
              FROM d WHERE uploaded_by IS NOT NULL \

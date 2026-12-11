@@ -275,7 +275,7 @@ pub async fn status_counts(
 ) -> sqlx::Result<Vec<(String, i64, i64)>> {
     let r_243: Option<Vec<Uuid>> = projects.map(|p| p.to_vec());
     sqlx::query_as::<_, (String, i64, i64)>(
-        "SELECT d.status, count(*)::bigint, COALESCE(SUM(d.page_count), 0)::bigint \
+        "SELECT d.status, count(*)::bigint, COALESCE(SUM(COALESCE(d.a4_pages, d.page_count)), 0)::bigint \
          FROM documents d \
          WHERE ($1::uuid[] IS NULL OR d.project_id = ANY($1)) \
          GROUP BY d.status",
@@ -306,7 +306,7 @@ pub async fn f_281(
     let r_246: Option<Vec<Uuid>> = projects.map(|p| p.to_vec());
     sqlx::query_as::<_, Tiu>(
         "SELECT d.project_id, d.status, d.review_status, count(*)::bigint AS docs, \
-                COALESCE(SUM(d.page_count), 0)::bigint AS pages, \
+                COALESCE(SUM(COALESCE(d.a4_pages, d.page_count)), 0)::bigint AS pages, \
                 count(*) FILTER ( \
                     WHERE o.n > 0 AND (d.page_count IS NULL OR o.n >= d.page_count) \
                 )::bigint AS docs_ocr_full, \
@@ -502,7 +502,7 @@ pub async fn list_for_projects(
 /// `phongOf` + `V4ki`): phông = tầng 1 của rel_path khi có ≥ 2 tầng; hộp/hồ sơ lấy từ ho_so_ref
 /// ("<hộp>/<hồ sơ>" hoặc chỉ "<hồ sơ>"), không có thì tầng 2/3 của rel_path.
 const REVIEW_DERIVED_CTE: &str = "WITH base AS ( \
-      SELECT d.id, d.project_id, d.filename, d.rel_path, d.ho_so_ref, d.page_count, d.size_bytes, \
+      SELECT d.id, d.project_id, d.filename, d.rel_path, d.ho_so_ref, d.page_count, d.a4_pages, d.size_bytes, \
              d.status, d.review_status, d.review_note, d.reviewed_at, d.pdfa_pages, d.pdfa_2b, \
              COALESCE(o.n, 0)::bigint AS ocr_pages, COALESCE(k.n, 0)::bigint AS field_pages, \
              f.status AS fields_status, \
@@ -563,7 +563,7 @@ pub async fn review_summary(
     let sql = format!(
         "{REVIEW_DERIVED_CTE} \
          SELECT dd.project_id, p.code AS project_code, p.name AS project_name, dd.phong, dd.hop, dd.ho_so, \
-                count(*)::bigint AS files, COALESCE(sum(dd.page_count), 0)::bigint AS pages, \
+                count(*)::bigint AS files, COALESCE(sum(COALESCE(dd.a4_pages, dd.page_count)), 0)::bigint AS pages, \
                 count(*) FILTER (WHERE dd.page_count IS NULL)::bigint AS unknown_pages, \
                 COALESCE(sum(dd.size_bytes), 0)::bigint AS size_bytes, COALESCE(sum(dd.ocr_pages), 0)::bigint AS ocr_pages, \
                 count(*) FILTER (WHERE dd.field_pages > 0)::bigint AS field_docs, \
@@ -748,6 +748,27 @@ pub async fn f_1ol(r_251: &PgPool, projects: Option<&[Uuid]>) -> sqlx::Result<Ve
         .await
 }
 /// Ghi nhận PDF gốc đã bị xoá khỏi kho (đã có bản PDF/A-2b thay thế) — migration 0016.
+/// Tài liệu chưa có số trang quy đổi A4 (0041), mới nhất trước: tác vụ nền của worker đọc khổ từng trang rồi ghi lại.
+pub async fn a4_cho_tinh(pool: &PgPool, limit: i64) -> sqlx::Result<Vec<(Uuid, Uuid, String, Option<i32>)>> {
+    sqlx::query_as(
+        "SELECT id, project_id, storage_path, page_count FROM documents \
+         WHERE a4_pages IS NULL AND status <> 'disposed' ORDER BY uploaded_at DESC LIMIT $1",
+    )
+    .bind(limit)
+    .fetch_all(pool)
+    .await
+}
+
+/// Ghi số trang quy đổi A4 của một tài liệu.
+pub async fn dat_a4(pool: &PgPool, id: Uuid, a4_pages: i32) -> sqlx::Result<()> {
+    sqlx::query("UPDATE documents SET a4_pages = $2 WHERE id = $1")
+        .bind(id)
+        .bind(a4_pages)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 pub async fn mark_source_purged(pool: &PgPool, id: Uuid) -> sqlx::Result<()> {
     sqlx::query("UPDATE documents SET source_purged_at = now() WHERE id = $1")
         .bind(id)

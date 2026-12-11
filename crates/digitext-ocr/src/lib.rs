@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod a4_worker;
 pub mod assemble;
 pub mod bao_quan_worker;
 pub mod cli;

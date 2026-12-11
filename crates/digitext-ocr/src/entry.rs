@@ -354,6 +354,16 @@ async fn f_2gu(
             }
         })
     });
+    // 0041: số trang quy đổi A4 (khối lượng) tính ở nền, cần kho để đọc khổ từng trang PDF.
+    let r_a4 = r_34f.clone().map(|store| {
+        let pool = r_34m.clone();
+        let shut = shutdown.clone();
+        tokio::spawn(async move {
+            if let Err(e) = crate::a4_worker::chay(&pool, &*store, &shut).await {
+                tracing::error!(error = % e, "tác vụ quy đổi trang A4 lỗi DB — dừng để restart");
+            }
+        })
+    });
     // 0032 bảo quản Điều 29–31 (cả hai chế độ): kế hoạch kiểm tra (cần kho), nhắc lịch sao lưu, nhắc phương tiện.
     let bq_giay = std::env::var("DIGITEXT_BQ_GIAY").ok().and_then(|s| s.trim().parse::<u64>().ok()).filter(|g| *g >= 5);
     let r_bq1 = r_34f.clone().map(|store| {
@@ -671,6 +681,9 @@ async fn f_2gu(
     });
     let mut r_344 = vec![r_347, r_34s, r_34o, r_33w, r_lt, r_bq2, r_bq3];
     if let Some(h) = r_bq1 {
+        r_344.push(h);
+    }
+    if let Some(h) = r_a4 {
         r_344.push(h);
     }
     if let Some(h) = r_34b {

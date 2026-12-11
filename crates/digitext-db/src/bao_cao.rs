@@ -131,7 +131,7 @@ pub async fn loai_van_ban(pool: &PgPool, b: &BoLoc) -> sqlx::Result<Vec<Value>> 
 pub async fn tai_lieu_so(pool: &PgPool, b: &BoLoc) -> sqlx::Result<Vec<Value>> {
     let sql = "SELECT to_jsonb(x) AS row FROM ( \
            SELECT COALESCE(p.ma_du_an, '') AS ma_du_an, COALESCE(p.ten, '(chưa gắn phông)') AS ten_phong, \
-                  count(*) AS so_tai_lieu, round(COALESCE(sum(d.size_bytes), 0) / 1048576.0, 1) AS dung_luong_mb, COALESCE(sum(d.page_count), 0) AS so_trang, \
+                  count(*) AS so_tai_lieu, round(COALESCE(sum(d.size_bytes), 0) / 1048576.0, 1) AS dung_luong_mb, COALESCE(sum(COALESCE(d.a4_pages, d.page_count)), 0) AS so_trang, \
                   count(*) FILTER (WHERE d.pdfa_2b) AS pdfa_dat, count(*) FILTER (WHERE d.pdfa_2b = false) AS pdfa_khong_dat, count(*) FILTER (WHERE d.pdfa_2b IS NULL) AS pdfa_chua_kiem, \
                   count(*) FILTER (WHERE d.ky_so = 'hop_le') AS ky_hop_le, count(*) FILTER (WHERE d.ky_so = 'khong_hop_le') AS ky_khong_hop_le, \
                   count(*) FILTER (WHERE d.ky_so IS NULL OR d.ky_so = 'chua_ky') AS chua_ky, \
