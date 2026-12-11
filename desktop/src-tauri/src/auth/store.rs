@@ -74,6 +74,13 @@ pub struct Tc {
     pub last_online_at: String,
 }
 pub fn f_2nx(r_lm: &Connection, r_ll: &Tb) -> rusqlite::Result<()> {
+    // Máy từng đăng nhập máy chủ khác (hoặc tài khoản bị xoá rồi tạo lại) còn giữ bản ghi cùng tên đăng nhập nhưng
+    // khác user_id: username là UNIQUE nên INSERT bên dưới nổ "UNIQUE constraint failed: auth_account.username"
+    // và không ai đăng nhập được bằng tên đó (11/12/2026). Máy chủ đã xác thực rồi → bỏ bản ghi cũ.
+    r_lm.execute(
+        "DELETE FROM auth_account WHERE username = ?1 AND user_id <> ?2",
+        params![r_ll.username, r_ll.user_id],
+    )?;
     r_lm.execute(
         "INSERT INTO auth_account
             (user_id, username, display_name, role, project_id, project_code, project_name,
