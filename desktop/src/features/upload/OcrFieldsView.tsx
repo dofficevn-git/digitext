@@ -16,10 +16,13 @@ import V4h3 from "../dossier/OcrBoxLayer";
 import { V4gb, V4fq, V4fo, V4fw, V4g8, V4fz, V4g7, V4fn, V4fv, V4fy, type V4fs } from "./ocrLogic";
 import { Badge, Banner, Button, ErrorBanner, IconButton, Input, Select, Skeleton, Tip, errorText, notifyError, toast } from "@/ui";
 import { LopChuTrang, useLopChu } from "./LopChu";
+import { LOAI_VAN_BAN, chuanLoaiVanBan } from "@/domain/loaiVanBan";
 
 const khoa = (pageNo: number, key: string) => `${pageNo}|${key}`;
 const CHUA_CO = "Chưa có, nhập tay nếu văn bản có";
 const coGiaTri = (m: Record<string, unknown>) => Object.keys(m).length > 0;
+/** Dòng cuối ô chọn "Loại văn bản": chuyển sang ô nhập tay cho loại ngoài danh mục. */
+const LOAI_KHAC = "__khac__";
 
 // ---- Trường ở màn xác nhận (30/11/2026): gộp, ẩn và trường chọn giá trị. Khoá lưu ở máy chủ giữ nguyên.
 /** Trường chính ← trường phụ đã gộp vào: giá trị máy đọc ở trường phụ hiện làm gợi ý, bấm để thêm. */
@@ -112,6 +115,7 @@ export default function V4i7({
   /** Id tài liệu đã nạp trường xong (nạp lỗi thì để null, không điền sẵn kẻo đè giá trị thật). */
   const [napXong, setNapXong] = useState<string | null>(null);
   const daDienSan = useRef<string | null>(null);
+  const [loaiNhapTay, setLoaiNhapTay] = useState<string | null>(null);
   const [phong, setPhong] = useState(1);
   const doiPhong = useCallback((buoc: number) => {
     setPhong((p) => MUC_PHONG[Math.max(0, Math.min(MUC_PHONG.length - 1, MUC_PHONG.indexOf(p) + buoc))] ?? 1);
@@ -142,6 +146,7 @@ export default function V4i7({
     setLoading(true);
     setErr(null);
     setDrafts({});
+    setLoaiNhapTay(null);
     setBboxDrafts({});
     setPages([]);
     setKichThuoc({});
@@ -234,6 +239,11 @@ export default function V4i7({
     for (const f of fields) {
       const v = san[f.fieldKey];
       if (v && !f.value.trim()) them[khoa(f.pageNo, f.fieldKey)] = v;
+      // Loại văn bản máy đọc ("QUYẾT ĐỊNH", "TTr") đưa về đúng tên trong danh mục NĐ 30/2020 và QĐ 399-QĐ/TW.
+      if (f.fieldKey === "loaiVanBan" && f.value.trim()) {
+        const chuan = chuanLoaiVanBan(f.value);
+        if (chuan && chuan !== f.value) them[khoa(f.pageNo, f.fieldKey)] = chuan;
+      }
     }
     if (coGiaTri(them)) setDrafts((d) => ({ ...them, ...d }));
   }, [napXong, doc.id, doc.filename, fields]);
@@ -522,6 +532,26 @@ export default function V4i7({
                   </div>
                   {f.fieldKey === "trichYeu" ? (
                     <TextareaTuGian id={inputId} placeholder={f.placeholder ? CHUA_CO : undefined} value={giaTri(f)} onChange={dat} />
+                  ) : f.fieldKey === "loaiVanBan" && loaiNhapTay !== k ? (
+                    <Select
+                      id={inputId}
+                      className="w-full"
+                      value={giaTri(f)}
+                      onChange={(v) => (v === LOAI_KHAC ? setLoaiNhapTay(k) : dat(v))}
+                      placeholder="— Chưa chọn —"
+                      options={[
+                        ...(giaTri(f) && !LOAI_VAN_BAN.includes(giaTri(f)) ? [{ value: giaTri(f), label: `${giaTri(f)} (ngoài danh mục)` }] : []),
+                        ...LOAI_VAN_BAN.map((v) => ({ value: v, label: v })),
+                        { value: LOAI_KHAC, label: "Khác, nhập tay…" },
+                      ]}
+                    />
+                  ) : f.fieldKey === "loaiVanBan" ? (
+                    <div className="flex items-center gap-2">
+                      <Input id={inputId} autoFocus className="min-w-0 flex-1" placeholder="Nhập loại văn bản" value={giaTri(f)} onChange={(e) => dat(e.target.value)} />
+                      <Button size="sm" onClick={() => setLoaiNhapTay(null)}>
+                        Danh sách
+                      </Button>
+                    </div>
                   ) : luaChon ? (
                     <Select
                       id={inputId}
